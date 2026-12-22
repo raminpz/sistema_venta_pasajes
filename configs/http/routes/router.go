@@ -125,9 +125,14 @@ func NewRouter(db *gorm.DB, jwtSecret string, authDisabled ...bool) *mux.Router 
 	liquidacionhandler.RegisterRoutes(operRouter, db)
 
 	// ── OPTIONS preflight CORS ────────────────────────────────────────────────
-	router.Methods(http.MethodOptions).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
+	// NOTA: el preflight OPTIONS ya es manejado por el middleware handlers.CORS
+	// (ver configs/app.go), que intercepta y responde las peticiones OPTIONS
+	// ANTES de que lleguen a este router. Un handler router.Methods(OPTIONS)
+	// SIN restricción de Path aquí es peligroso: en gorilla/mux, una ruta sin
+	// matcher de path "matchea" implícitamente CUALQUIER URL, y al fallar solo
+	// por el método, mux reporta "405 Method Not Allowed" en lugar de
+	// "404 Not Found" para TODAS las rutas inexistentes del sistema (ej.
+	// /api/v1/cualquier-cosa/1). Por eso se eliminó.
 
 	return router
 }

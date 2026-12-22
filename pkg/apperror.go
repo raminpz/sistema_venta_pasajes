@@ -94,7 +94,10 @@ func Unauthorized(code, message string) *AppError {
 	return NewAppError(http.StatusUnauthorized, code, message)
 }
 
-func Internal(message string, _ ...interface{}) *AppError {
+func Internal(message string, args ...interface{}) *AppError {
+	if len(args) > 0 {
+		message = fmt.Sprintf(message, args...)
+	}
 	return NewAppError(http.StatusInternalServerError, "internal_error", message)
 }
 
