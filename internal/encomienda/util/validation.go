@@ -1,8 +1,6 @@
 package util
 
 import (
-	"net/http"
-
 	"sistema_venta_pasajes/pkg"
 )
 
@@ -13,10 +11,6 @@ func IsValidEstado(estado string) bool {
 	default:
 		return false
 	}
-}
-
-func ParsePaginationParams(r *http.Request) (int, int, error) {
-	return pkg.ParsePaginationParams(r, 1, 15)
 }
 
 func ParseDBError(err error, errCode, genericMsg string) error {

@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -18,9 +21,34 @@ import (
 )
 
 const (
-	accessTokenDuration  = 15 * time.Minute
-	refreshTokenDuration = 7 * 24 * time.Hour
+	defaultAccessTokenMinutes = 15
+	defaultRefreshTokenDays   = 7
 )
+
+// accessTokenDuration retorna la vigencia del access token, configurable vía
+// AUTH_ACCESS_TOKEN_MINUTES (minutos). Permite ajustar la política de
+// seguridad sin recompilar la aplicación.
+func accessTokenDuration() time.Duration {
+	return time.Duration(envInt("AUTH_ACCESS_TOKEN_MINUTES", defaultAccessTokenMinutes)) * time.Minute
+}
+
+// refreshTokenDuration retorna la vigencia del refresh token, configurable
+// vía AUTH_REFRESH_TOKEN_DAYS (días).
+func refreshTokenDuration() time.Duration {
+	return time.Duration(envInt("AUTH_REFRESH_TOKEN_DAYS", defaultRefreshTokenDays)) * 24 * time.Hour
+}
+
+func envInt(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
 
 // AuthClaims representa el payload del JWT.
 type AuthClaims struct {
@@ -147,7 +175,7 @@ func (s *authService) generateTokenPair(ctx context.Context, user *repository.Us
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   "auth",
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(accessTokenDuration)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(accessTokenDuration())),
 		},
 	}
 
@@ -164,7 +192,7 @@ func (s *authService) generateTokenPair(ctx context.Context, user *repository.Us
 	rt := &domain.RefreshToken{
 		IDUsuario: user.IDUsuario,
 		TokenHash: hash,
-		ExpiresAt: now.Add(refreshTokenDuration),
+		ExpiresAt: now.Add(refreshTokenDuration()),
 		Revocado:  false,
 	}
 	if err := s.repo.SaveRefreshToken(ctx, rt); err != nil {
@@ -175,7 +203,7 @@ func (s *authService) generateTokenPair(ctx context.Context, user *repository.Us
 		AccessToken:  accessToken,
 		RefreshToken: rawRefresh,
 		TokenType:    "Bearer",
-		ExpiresIn:    int(accessTokenDuration.Seconds()),
+		ExpiresIn:    int(accessTokenDuration().Seconds()),
 	}, nil
 }
 

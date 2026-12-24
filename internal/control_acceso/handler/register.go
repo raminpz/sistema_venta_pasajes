@@ -11,9 +11,9 @@ import (
 )
 
 // ServeStatus es una función auxiliar para exponer el endpoint de estado en una ruta pública.
-func ServeStatus(w http.ResponseWriter, r *http.Request, db *gorm.DB) {
+func ServeStatus(w http.ResponseWriter, r *http.Request, db *gorm.DB, opts ...service.Option) {
 	repo := repository.NewRepository(db)
-	svc := service.New(repo)
+	svc := service.New(repo, opts...)
 	h := New(svc)
 	h.GetStatus(w, r)
 }
@@ -26,9 +26,9 @@ func ServeStatus(w http.ResponseWriter, r *http.Request, db *gorm.DB) {
 //	PUT  /api/v1/control-acceso/{id}/activar
 //	PUT  /api/v1/control-acceso/{id}/bloquear
 //	PUT  /api/v1/control-acceso/{id}/renovar
-func RegisterProtectedRoutes(r *mux.Router, db *gorm.DB) {
+func RegisterProtectedRoutes(r *mux.Router, db *gorm.DB, opts ...service.Option) {
 	repo := repository.NewRepository(db)
-	svc := service.New(repo)
+	svc := service.New(repo, opts...)
 	h := New(svc)
 
 	r.HandleFunc("", h.GetLatest).Methods(http.MethodGet)

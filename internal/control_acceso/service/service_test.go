@@ -274,3 +274,50 @@ func TestRenovar_FechaVacia(t *testing.T) {
 	_, err := svc.Renovar(1, input.RenovarControlAccesoInput{})
 	assert.Error(t, err)
 }
+
+// ---------- WithProveedorProvider ----------
+
+// fakeProveedorProvider implementa service.TelefonoProveedorProvider para
+// probar que, cuando se configura, su teléfono reemplaza al fallback.
+type fakeProveedorProvider struct {
+	telefono string
+	err      error
+}
+
+func (f fakeProveedorProvider) TelefonoProveedor() (string, error) {
+	return f.telefono, f.err
+}
+
+func TestGetStatus_UsaTelefonoDelProveedorReal(t *testing.T) {
+	repo := new(mockRepo)
+	svc := service.New(repo, service.WithProveedorProvider(fakeProveedorProvider{telefono: "987654321"}))
+
+	repo.On("GetLatest").Return(nil, gorm.ErrRecordNotFound)
+
+	out, err := svc.GetStatus()
+	assert.NoError(t, err)
+	assert.Contains(t, out.Mensaje, "987654321")
+	assert.NotContains(t, out.Mensaje, "961501468")
+}
+
+func TestGetStatus_ProviderFalla_UsaFallbackHardcodeado(t *testing.T) {
+	repo := new(mockRepo)
+	svc := service.New(repo, service.WithProveedorProvider(fakeProveedorProvider{err: assert.AnError}))
+
+	repo.On("GetLatest").Return(nil, gorm.ErrRecordNotFound)
+
+	out, err := svc.GetStatus()
+	assert.NoError(t, err)
+	assert.Contains(t, out.Mensaje, "961501468")
+}
+
+func TestGetStatus_ProviderVacio_UsaFallbackHardcodeado(t *testing.T) {
+	repo := new(mockRepo)
+	svc := service.New(repo, service.WithProveedorProvider(fakeProveedorProvider{telefono: ""}))
+
+	repo.On("GetLatest").Return(nil, gorm.ErrRecordNotFound)
+
+	out, err := svc.GetStatus()
+	assert.NoError(t, err)
+	assert.Contains(t, out.Mensaje, "961501468")
+}

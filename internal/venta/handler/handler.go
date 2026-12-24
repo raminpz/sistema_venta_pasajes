@@ -82,7 +82,7 @@ func (h *VentaHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *VentaHandler) List(w http.ResponseWriter, r *http.Request) {
-	page, size, err := util.ParsePaginationParams(r)
+	page, size, err := pkg.ParsePaginationParams(r, 1, 15)
 	if err != nil {
 		pkg.WriteError(w, r, pkg.BadRequest(util.ERR_CODE_INVALID_PAGE, util.MSG_VENTA_PAGINATION_INVALID).WithCause(err))
 		return

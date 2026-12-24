@@ -2,7 +2,6 @@ package util
 
 import (
 	"errors"
-	"net/http"
 
 	"sistema_venta_pasajes/pkg"
 
@@ -32,8 +31,4 @@ func ParseDBError(err error, errCode string, genericMsg string) error {
 		"*":              MSG_PAGO_FOREIGN_KEY_CONFLICT,
 	}
 	return pkg.ParseDBError(err, errCode, genericMsg, fkMessages, nil)
-}
-
-func ParsePaginationParams(r *http.Request) (int, int, error) {
-	return pkg.ParsePaginationParams(r, 1, 15)
 }

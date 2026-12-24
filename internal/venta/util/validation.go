@@ -2,10 +2,44 @@ package util
 
 import (
 	"errors"
-	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"sistema_venta_pasajes/pkg"
 )
+
+// defaultTasaIGV es la tasa de IGV aplicada en Perú (18%). Puede sobre-
+// escribirse mediante la variable de entorno VENTA_IGV_RATE (ej. "0.18"),
+// evitando tener que recompilar la aplicación si cambia la tasa tributaria.
+const defaultTasaIGV = 0.18
+
+// TasaIGV retorna la tasa de IGV vigente, leyendo VENTA_IGV_RATE si está
+// definida y es un valor numérico válido entre 0 y 1; en caso contrario
+// retorna defaultTasaIGV.
+func TasaIGV() float64 {
+	raw := strings.TrimSpace(os.Getenv("VENTA_IGV_RATE"))
+	if raw == "" {
+		return defaultTasaIGV
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v < 0 || v > 1 {
+		return defaultTasaIGV
+	}
+	return v
+}
+
+// CalcularIGV calcula el IGV y el total a partir del subtotal, según el tipo
+// de comprobante. Solo las facturas (idTipoComprobante=2) discriminan IGV;
+// boletas y tickets no lo aplican (consistente con la normativa SUNAT para
+// comprobantes de este sistema).
+func CalcularIGV(idTipoComprobante int64, subtotal float64) (igv, total float64) {
+	if idTipoComprobante == 2 {
+		igv = subtotal * TasaIGV()
+		return igv, subtotal + igv
+	}
+	return 0, subtotal
+}
 
 // ValidarCreateInput valida los campos obligatorios del input de creación.
 func ValidarCreateInput(idUsuario, idTipoComprobante, idProgramacion, idPasajero, idAsiento, idTramo int64, precio float64, descuento *float64) error {
@@ -70,8 +104,4 @@ func ParseDBError(err error, errCode, genericMsg string) error {
 		"UQ_VENTA_PROG_PASAJERO": MSG_VENTA_DUPLICATE_PASAJERO,
 	}
 	return pkg.ParseDBError(err, errCode, genericMsg, fkMessages, duplicateMessages)
-}
-
-func ParsePaginationParams(r *http.Request) (int, int, error) {
-	return pkg.ParsePaginationParams(r, 1, 15)
 }

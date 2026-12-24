@@ -13,6 +13,10 @@ type VentaRepository interface {
 	GetByID(id int64) (*domain.Venta, error)
 	List(offset, limit int) ([]domain.Venta, int, error)
 	NextCorrelativo(serie string) (uint, error)
+	// WithTx retorna una nueva instancia del repositorio ligada a la conexión/
+	// transacción dada. Permite componer operaciones atómicas junto con otros
+	// repositorios dentro de un mismo db.Transaction(...).
+	WithTx(tx *gorm.DB) VentaRepository
 }
 
 type ventaRepository struct {
@@ -21,6 +25,13 @@ type ventaRepository struct {
 
 func NewVentaRepository(db *gorm.DB) VentaRepository {
 	return &ventaRepository{db: db}
+}
+
+func (r *ventaRepository) WithTx(tx *gorm.DB) VentaRepository {
+	if tx == nil {
+		return r
+	}
+	return &ventaRepository{db: tx}
 }
 
 func (r *ventaRepository) Create(venta *domain.Venta) error {

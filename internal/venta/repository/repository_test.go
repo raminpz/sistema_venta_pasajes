@@ -4,6 +4,8 @@ import (
 	"errors"
 	"sistema_venta_pasajes/internal/venta/domain"
 	"testing"
+
+	"gorm.io/gorm"
 )
 
 // ---------------------------------------------------------------------------
@@ -61,6 +63,30 @@ func (m *mockVentaRepository) NextCorrelativo(serie string) (uint, error) {
 	return 1, nil
 }
 
+func (m *mockVentaRepository) WithTx(_ *gorm.DB) VentaRepository {
+	return m
+}
+
+// ---------------------------------------------------------------------------
+// Tests WithTx
+// ---------------------------------------------------------------------------
+
+func TestVentaRepository_WithTx_NilReturnsSelf(t *testing.T) {
+	repo := NewVentaRepository(nil)
+	txRepo := repo.WithTx(nil)
+	if txRepo != repo {
+		t.Error("WithTx(nil) debe retornar el mismo repositorio")
+	}
+}
+
+func TestVentaRepository_WithTx_BindsNewConnection(t *testing.T) {
+	repo := NewVentaRepository(nil)
+	tx := &gorm.DB{}
+	txRepo := repo.WithTx(tx)
+	if txRepo == repo {
+		t.Error("WithTx(tx) debe retornar una nueva instancia ligada a la transacción")
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Tests Create

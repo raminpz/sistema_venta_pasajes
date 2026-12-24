@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"testing"
 	"time"
 
@@ -32,6 +33,54 @@ func activeUser() *repository.UserAuthData {
 		Password:  "$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi", // password
 		Estado:    "ACTIVO",
 		RolNombre: "ADMIN",
+	}
+}
+
+// ─── Duración de tokens configurable (AUTH_ACCESS_TOKEN_MINUTES / AUTH_REFRESH_TOKEN_DAYS) ──
+
+func TestAccessTokenDuration_Default(t *testing.T) {
+	os.Unsetenv("AUTH_ACCESS_TOKEN_MINUTES")
+	if got := accessTokenDuration(); got != 15*time.Minute {
+		t.Errorf("esperado 15m por defecto, obtenido %v", got)
+	}
+}
+
+func TestAccessTokenDuration_Override(t *testing.T) {
+	os.Setenv("AUTH_ACCESS_TOKEN_MINUTES", "30")
+	defer os.Unsetenv("AUTH_ACCESS_TOKEN_MINUTES")
+	if got := accessTokenDuration(); got != 30*time.Minute {
+		t.Errorf("esperado 30m, obtenido %v", got)
+	}
+}
+
+func TestAccessTokenDuration_InvalidFallsBackToDefault(t *testing.T) {
+	os.Setenv("AUTH_ACCESS_TOKEN_MINUTES", "no-es-numero")
+	defer os.Unsetenv("AUTH_ACCESS_TOKEN_MINUTES")
+	if got := accessTokenDuration(); got != 15*time.Minute {
+		t.Errorf("valor invalido debe usar el default 15m, obtenido %v", got)
+	}
+}
+
+func TestRefreshTokenDuration_Default(t *testing.T) {
+	os.Unsetenv("AUTH_REFRESH_TOKEN_DAYS")
+	if got := refreshTokenDuration(); got != 7*24*time.Hour {
+		t.Errorf("esperado 7 dias por defecto, obtenido %v", got)
+	}
+}
+
+func TestRefreshTokenDuration_Override(t *testing.T) {
+	os.Setenv("AUTH_REFRESH_TOKEN_DAYS", "14")
+	defer os.Unsetenv("AUTH_REFRESH_TOKEN_DAYS")
+	if got := refreshTokenDuration(); got != 14*24*time.Hour {
+		t.Errorf("esperado 14 dias, obtenido %v", got)
+	}
+}
+
+func TestEnvInt_NegativeFallsBackToDefault(t *testing.T) {
+	os.Setenv("AUTH_ACCESS_TOKEN_MINUTES", "-5")
+	defer os.Unsetenv("AUTH_ACCESS_TOKEN_MINUTES")
+	if got := envInt("AUTH_ACCESS_TOKEN_MINUTES", 15); got != 15 {
+		t.Errorf("valor negativo debe usar el default, obtenido %d", got)
 	}
 }
 

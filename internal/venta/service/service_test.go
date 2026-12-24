@@ -5,8 +5,11 @@ import (
 	asientoTramoInput "sistema_venta_pasajes/internal/asiento_tramo/input"
 	"sistema_venta_pasajes/internal/venta/domain"
 	"sistema_venta_pasajes/internal/venta/input"
+	"sistema_venta_pasajes/internal/venta/repository"
 	"sistema_venta_pasajes/internal/venta/util"
 	"testing"
+
+	"gorm.io/gorm"
 )
 
 // ---------------------------------------------------------------------------
@@ -49,6 +52,7 @@ func (f *fakeRepo) NextCorrelativo(_ string) (uint, error) {
 	}
 	return f.nextCorrelativo, nil
 }
+func (f *fakeRepo) WithTx(_ *gorm.DB) repository.VentaRepository { return f }
 
 // ---------------------------------------------------------------------------
 // fakeAsientoTramoSvc mock

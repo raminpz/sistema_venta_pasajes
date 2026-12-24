@@ -10,13 +10,18 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// jwtSecretFallback es un valor únicamente de desarrollo. Validate() rechaza
+// el arranque si APP_ENV=production y JWT_SECRET sigue siendo este valor (o
+// está vacío), evitando firmar tokens con un secreto público y conocido.
+const jwtSecretFallback = "cambiar_en_produccion_secreto_jwt_256bits"
+
 type Config struct {
-	AppPort        string
-	AppEnv         string
-	AuthDisabled   bool   // AUTH_DISABLED: deshabilita JWT/roles en desarrollo (NUNCA true en producción)
-	JWTSecret      string // JWT_SECRET: clave para firmar tokens JWT (HS256)
-	DB             DBConfig
-	HTTP           HTTPConfig
+	AppPort      string
+	AppEnv       string
+	AuthDisabled bool   // AUTH_DISABLED: deshabilita JWT/roles en desarrollo (NUNCA true en producción)
+	JWTSecret    string // JWT_SECRET: clave para firmar tokens JWT (HS256)
+	DB           DBConfig
+	HTTP         HTTPConfig
 }
 
 type DBConfig struct {
@@ -41,10 +46,10 @@ func Load() (Config, error) {
 	_ = godotenv.Load(".env.local")
 
 	cfg := Config{
-		AppPort:        getEnv("APP_PORT", "8080"),
-		AppEnv:         getEnv("APP_ENV", "development"),
-		AuthDisabled:   getEnv("AUTH_DISABLED", "false") == "true",
-		JWTSecret:      getEnv("JWT_SECRET", "cambiar_en_produccion_secreto_jwt_256bits"),
+		AppPort:      getEnv("APP_PORT", "8080"),
+		AppEnv:       getEnv("APP_ENV", "development"),
+		AuthDisabled: getEnv("AUTH_DISABLED", "false") == "true",
+		JWTSecret:    getEnv("JWT_SECRET", jwtSecretFallback),
 		DB: DBConfig{
 			Host:            getEnv("DB_HOST", "127.0.0.1"),
 			Port:            getEnv("DB_PORT", "3306"),
@@ -87,6 +92,16 @@ func (c Config) Validate() error {
 
 	if len(missing) > 0 {
 		return fmt.Errorf("faltan variables de entorno requeridas: %s", strings.Join(missing, ", "))
+	}
+
+	if c.AppEnv == "production" {
+		if strings.TrimSpace(c.JWTSecret) == "" || c.JWTSecret == jwtSecretFallback {
+			return fmt.Errorf("JWT_SECRET no configurado o usando el valor de desarrollo por defecto: " +
+				"defina una variable de entorno JWT_SECRET segura (>=32 caracteres aleatorios) antes de ejecutar en producción")
+		}
+		if c.AuthDisabled {
+			return fmt.Errorf("AUTH_DISABLED=true no está permitido cuando APP_ENV=production")
+		}
 	}
 
 	return nil

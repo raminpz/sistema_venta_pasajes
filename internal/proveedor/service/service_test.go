@@ -233,6 +233,44 @@ func TestServiceCreateDuplicateMapping(t *testing.T) {
 	})
 }
 
+// ---------- TelefonoProveedor ----------
+
+func TestTelefonoProveedor_RetornaPrimerTelefonoNoVacio(t *testing.T) {
+	svc := NewService(fakeRepository{listFn: func(ctx context.Context) ([]domain.ProveedorSistema, error) {
+		return []domain.ProveedorSistema{
+			{IDProveedor: 1, Telefono: ""},
+			{IDProveedor: 2, Telefono: "987654321"},
+		}, nil
+	}})
+	tel, err := svc.TelefonoProveedor()
+	if err != nil {
+		t.Fatalf("no se esperaba error: %v", err)
+	}
+	if tel != "987654321" {
+		t.Errorf("esperado 987654321, obtenido %s", tel)
+	}
+}
+
+func TestTelefonoProveedor_SinProveedores_RetornaError(t *testing.T) {
+	svc := NewService(fakeRepository{listFn: func(ctx context.Context) ([]domain.ProveedorSistema, error) {
+		return nil, nil
+	}})
+	_, err := svc.TelefonoProveedor()
+	if err == nil {
+		t.Fatal("se esperaba error cuando no hay proveedores con telefono")
+	}
+}
+
+func TestTelefonoProveedor_ErrorDelRepositorio_SePropaga(t *testing.T) {
+	svc := NewService(fakeRepository{listFn: func(ctx context.Context) ([]domain.ProveedorSistema, error) {
+		return nil, errors.New("fallo de bd")
+	}})
+	_, err := svc.TelefonoProveedor()
+	if err == nil {
+		t.Fatal("se esperaba que el error del repositorio se propagara")
+	}
+}
+
 func TestValidateWebURL(t *testing.T) {
 	if err := validateWebURL("empresa.com"); err == nil {
 		t.Fatal("se esperaba error por URL invalida")

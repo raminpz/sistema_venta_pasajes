@@ -1,9 +1,7 @@
 package util
 
 import (
-	"net/http"
 	"regexp"
-	"sistema_venta_pasajes/pkg"
 	"strings"
 )
 
@@ -20,9 +18,4 @@ func ValidarDNI(dni string) bool {
 func ValidarCamposObligatorios(nombre, apellidos, email, password, telefono string) bool {
 	return strings.TrimSpace(nombre) != "" && strings.TrimSpace(apellidos) != "" &&
 		strings.TrimSpace(email) != "" && strings.TrimSpace(password) != "" && strings.TrimSpace(telefono) != ""
-}
-
-// ParsePaginationParams extrae y valida los parámetros de paginación desde la request
-func ParsePaginationParams(r *http.Request) (int, int, error) {
-	return pkg.ParsePaginationParams(r, 1, 15)
 }

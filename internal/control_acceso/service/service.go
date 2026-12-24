@@ -25,12 +25,48 @@ type Service interface {
 	Renovar(id int64, in input.RenovarControlAccesoInput) (*input.ControlAccesoOutput, error)
 }
 
-type service struct {
-	repo repository.ControlAccesoRepository
+// TelefonoProveedorProvider obtiene el teléfono de contacto VIGENTE del
+// proveedor del sistema (tabla PROVEEDOR_SISTEMA), en vez de depender de un
+// valor hardcodeado. Se define aquí (en el consumidor) para no acoplar
+// control_acceso a la implementación concreta del módulo proveedor;
+// cualquier tipo que satisfaga este método sirve.
+type TelefonoProveedorProvider interface {
+	TelefonoProveedor() (string, error)
 }
 
-func New(repo repository.ControlAccesoRepository) Service {
-	return &service{repo: repo}
+type service struct {
+	repo              repository.ControlAccesoRepository
+	proveedorProvider TelefonoProveedorProvider
+}
+
+// Option configura comportamiento opcional del servicio.
+type Option func(*service)
+
+// WithProveedorProvider habilita la consulta del teléfono real del
+// proveedor (tabla PROVEEDOR_SISTEMA) en los mensajes al usuario. Si no se
+// provee, o la consulta falla, se usa util.PROVEEDOR_TELEFONO como fallback.
+func WithProveedorProvider(p TelefonoProveedorProvider) Option {
+	return func(s *service) { s.proveedorProvider = p }
+}
+
+func New(repo repository.ControlAccesoRepository, opts ...Option) Service {
+	s := &service{repo: repo}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// telefonoProveedor retorna el teléfono de contacto a mostrar en los
+// mensajes del sistema: el real (tabla PROVEEDOR_SISTEMA) si está disponible,
+// o el valor de fallback configurado en util.PROVEEDOR_TELEFONO.
+func (s *service) telefonoProveedor() string {
+	if s.proveedorProvider != nil {
+		if tel, err := s.proveedorProvider.TelefonoProveedor(); err == nil && tel != "" {
+			return tel
+		}
+	}
+	return util.PROVEEDOR_TELEFONO
 }
 
 func (s *service) GetStatus() (*input.ControlAccesoStatusOutput, error) {
@@ -39,7 +75,7 @@ func (s *service) GetStatus() (*input.ControlAccesoStatusOutput, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return &input.ControlAccesoStatusOutput{
 				EstadoEfectivo: "BLOQUEADO",
-				Mensaje:        fmt.Sprintf("No hay un control de acceso activo. Comuníquese con el proveedor al %s.", util.PROVEEDOR_TELEFONO),
+				Mensaje:        fmt.Sprintf("No hay un control de acceso activo. Comuníquese con el proveedor al %s.", s.telefonoProveedor()),
 				DiasParaVencer: 0,
 				EnAlerta:       false,
 				EnGracia:       false,
@@ -47,7 +83,7 @@ func (s *service) GetStatus() (*input.ControlAccesoStatusOutput, error) {
 		}
 		return nil, pkg.Internal("Error al consultar el estado del sistema.")
 	}
-	info := computeState(a)
+	info := computeState(a, s.telefonoProveedor())
 	return &input.ControlAccesoStatusOutput{
 		EstadoEfectivo: info.estado,
 		Mensaje:        info.mensaje,
@@ -65,7 +101,7 @@ func (s *service) GetLatest() (*input.ControlAccesoOutput, error) {
 		}
 		return nil, pkg.Internal("Error al obtener el control de acceso.")
 	}
-	return toOutput(a), nil
+	return s.toOutput(a), nil
 }
 
 func (s *service) Create(in input.ActivarControlAccesoInput) (*input.ControlAccesoOutput, error) {
@@ -91,7 +127,7 @@ func (s *service) Create(in input.ActivarControlAccesoInput) (*input.ControlAcce
 	if err := s.repo.Create(a); err != nil {
 		return nil, pkg.Internal("Error al crear el control de acceso.")
 	}
-	return toOutput(a), nil
+	return s.toOutput(a), nil
 }
 
 func (s *service) Activar(id int64) error {
@@ -132,7 +168,7 @@ func (s *service) Renovar(id int64, in input.RenovarControlAccesoInput) (*input.
 	if err != nil {
 		return nil, pkg.Internal("Error al obtener el control de acceso renovado.")
 	}
-	return toOutput(a), nil
+	return s.toOutput(a), nil
 }
 
 // --- helpers internos ---
@@ -153,11 +189,11 @@ type stateInfo struct {
 //  3. Fecha aún vigente, 30 días o menos → OPERATIVO + en_alerta
 //  4. Vencida, dentro de 30 días de gracia → SOLO_LECTURA + en_gracia
 //  5. Vencida, gracia agotada → BLOQUEADO automático
-func computeState(a *domain.ControlAcceso) stateInfo {
+func computeState(a *domain.ControlAcceso, telefonoProveedor string) stateInfo {
 	if a.Estado == "BLOQUEADO" {
 		return stateInfo{
 			estado:  "BLOQUEADO",
-			mensaje: fmt.Sprintf("El sistema está bloqueado. Comuníquese con el proveedor al %s para reactivarlo.", util.PROVEEDOR_TELEFONO),
+			mensaje: fmt.Sprintf("El sistema está bloqueado. Comuníquese con el proveedor al %s para reactivarlo.", telefonoProveedor),
 		}
 	}
 
@@ -172,7 +208,7 @@ func computeState(a *domain.ControlAcceso) stateInfo {
 				mensaje: fmt.Sprintf(
 					"Su fecha de renovación del sistema termina el %s. Por favor comuníquese con el proveedor al celular %s para renovar y no se perjudique. Muchas gracias por su atención.",
 					exp.Format("02/01/2006"),
-					util.PROVEEDOR_TELEFONO,
+					telefonoProveedor,
 				),
 				diasParaVencer: dias,
 				enAlerta:       true,
@@ -194,7 +230,7 @@ func computeState(a *domain.ControlAcceso) stateInfo {
 				"Su suscripción venció el %s. El sistema está en modo solo lectura por %d días de gracia. Comuníquese con el proveedor al %s para renovar.",
 				exp.Format("02/01/2006"),
 				diasGracia,
-				util.PROVEEDOR_TELEFONO,
+				telefonoProveedor,
 			),
 			diasParaVencer: diasGracia,
 			enGracia:       true,
@@ -205,13 +241,13 @@ func computeState(a *domain.ControlAcceso) stateInfo {
 		estado: "BLOQUEADO",
 		mensaje: fmt.Sprintf(
 			"El sistema está bloqueado. Su suscripción y el período de gracia han vencido. Comuníquese con el proveedor al %s para renovar.",
-			util.PROVEEDOR_TELEFONO,
+			telefonoProveedor,
 		),
 	}
 }
 
-func toOutput(a *domain.ControlAcceso) *input.ControlAccesoOutput {
-	info := computeState(a)
+func (s *service) toOutput(a *domain.ControlAcceso) *input.ControlAccesoOutput {
+	info := computeState(a, s.telefonoProveedor())
 	return &input.ControlAccesoOutput{
 		IDAcceso:        a.IDAcceso,
 		FechaActivacion: a.FechaActivacion.Format(dateLayout),

@@ -3,8 +3,10 @@ package routes
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +216,53 @@ func TestCoreModuleRoutesAreMountedUnderAPIV1(t *testing.T) {
 				t.Fatalf("la ruta %s no está montada en el router (404)", path)
 			}
 		})
+	}
+}
+
+// TestLoggingMiddleware_BodyGrandeNoBloqueaLaPeticion verifica que un body
+// más grande que maxLoggedBodyBytes no impida que la petición se procese
+// normalmente (el log se trunca, pero el request sigue su curso).
+func TestLoggingMiddleware_BodyGrandeNoBloqueaLaPeticion(t *testing.T) {
+	bigBody := strings.Repeat("a", maxLoggedBodyBytes*2)
+
+	var received string
+	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		received = string(b)
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/cualquier-ruta", strings.NewReader(bigBody))
+	resp := httptest.NewRecorder()
+
+	handler.ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("se esperaba 200, se obtuvo %d", resp.Code)
+	}
+	// El handler downstream debe seguir recibiendo el body completo
+	// (solo se trunca lo que se IMPRIME en el log, no lo que se procesa).
+	if len(received) != len(bigBody) {
+		t.Errorf("se esperaba que el handler recibiera el body completo (%d bytes), obtuvo %d", len(bigBody), len(received))
+	}
+}
+
+func TestLoggingMiddleware_BodyPequenoSeRestauraCompleto(t *testing.T) {
+	body := `{"campo":"valor"}`
+
+	var received string
+	handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		received = string(b)
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/cualquier-ruta", strings.NewReader(body))
+	resp := httptest.NewRecorder()
+
+	handler.ServeHTTP(resp, req)
+
+	if received != body {
+		t.Errorf("esperado body=%q, obtenido %q", body, received)
 	}
 }

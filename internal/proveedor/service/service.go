@@ -24,6 +24,12 @@ type (
 		Create(ctx context.Context, input providerinput.CreateInput) (*domain.ProveedorSistema, error)
 		Update(ctx context.Context, id int64, input providerinput.UpdateInput) (*domain.ProveedorSistema, error)
 		Delete(ctx context.Context, id int64) error
+		// TelefonoProveedor retorna el teléfono de contacto del primer
+		// proveedor registrado (en la práctica, este sistema opera con un
+		// único proveedor/instalación). Satisface la interfaz
+		// control_acceso/service.TelefonoProveedorProvider sin que ese
+		// módulo dependa de este tipo concreto (desacoplamiento estructural).
+		TelefonoProveedor() (string, error)
 	}
 
 	service struct {
@@ -101,6 +107,22 @@ func (s *service) Delete(ctx context.Context, id int64) error {
 	}
 
 	return s.repo.Delete(ctx, id)
+}
+
+// TelefonoProveedor retorna el teléfono de contacto del primer proveedor
+// registrado en PROVEEDOR_SISTEMA, o un error si no hay ninguno o no tiene
+// teléfono configurado. El llamador (control_acceso) decide el fallback.
+func (s *service) TelefonoProveedor() (string, error) {
+	proveedores, err := s.repo.List(context.Background())
+	if err != nil {
+		return "", err
+	}
+	for _, p := range proveedores {
+		if p.Telefono != "" {
+			return p.Telefono, nil
+		}
+	}
+	return "", fmt.Errorf("no hay proveedor con telefono configurado")
 }
 
 func validateInput(ruc, razonSocial, nombreComercial, direccion, telefono, email, web string) error {

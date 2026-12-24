@@ -17,6 +17,9 @@ type AsientoTramoRepository interface {
 	MarkAsOccupied(idAsiento, idTramo int64, idVenta *int64) error
 	MarkAsAvailable(idAsiento, idTramo int64) error
 	DeleteByVenta(idVenta int64) error
+	// WithTx retorna una nueva instancia del repositorio ligada a la conexión/
+	// transacción dada, para componer operaciones atómicas multi-módulo.
+	WithTx(tx *gorm.DB) AsientoTramoRepository
 }
 
 type asientoTramoRepository struct {
@@ -25,6 +28,13 @@ type asientoTramoRepository struct {
 
 func NewAsientoTramoRepository(db *gorm.DB) AsientoTramoRepository {
 	return &asientoTramoRepository{db: db}
+}
+
+func (r *asientoTramoRepository) WithTx(tx *gorm.DB) AsientoTramoRepository {
+	if tx == nil {
+		return r
+	}
+	return &asientoTramoRepository{db: tx}
 }
 
 func (r *asientoTramoRepository) Create(at *domain.AsientoTramo) error {

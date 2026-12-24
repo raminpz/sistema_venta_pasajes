@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log"
@@ -17,21 +18,24 @@ import (
 	authhandler "sistema_venta_pasajes/internal/auth/handler"
 	conductorhandler "sistema_venta_pasajes/internal/conductor/handler"
 	licenciahandler "sistema_venta_pasajes/internal/control_acceso/handler"
+	licenciaservice "sistema_venta_pasajes/internal/control_acceso/service"
 	empresahandler "sistema_venta_pasajes/internal/empresa/handler"
 	encomiendahandler "sistema_venta_pasajes/internal/encomienda/handler"
 	liquidacionhandler "sistema_venta_pasajes/internal/liquidacion/handler"
-	paradahandler "sistema_venta_pasajes/internal/parada/handler"
 	pagohandler "sistema_venta_pasajes/internal/pago/handler"
+	paradahandler "sistema_venta_pasajes/internal/parada/handler"
 	pasajerohandler "sistema_venta_pasajes/internal/pasajero/handler"
 	programacionhandler "sistema_venta_pasajes/internal/programacion/handler"
 	proveedorsistemahandler "sistema_venta_pasajes/internal/proveedor/handler"
+	proveedorsistemarepository "sistema_venta_pasajes/internal/proveedor/repository"
+	proveedorsistemaservice "sistema_venta_pasajes/internal/proveedor/service"
 	rutahandler "sistema_venta_pasajes/internal/ruta/handler"
 	terminalhandler "sistema_venta_pasajes/internal/terminal/handler"
+	tipovehiculohandler "sistema_venta_pasajes/internal/tipo_vehiculo/handler"
 	tramohandler "sistema_venta_pasajes/internal/tramo/handler"
 	usuariohandler "sistema_venta_pasajes/internal/usuario/handler"
 	vehiculohandler "sistema_venta_pasajes/internal/vehiculo/handler"
 	ventahandler "sistema_venta_pasajes/internal/venta/handler"
-	tipovehiculohandler "sistema_venta_pasajes/internal/tipo_vehiculo/handler"
 )
 
 type AppHandler func(w http.ResponseWriter, r *http.Request) error
@@ -63,9 +67,13 @@ func NewRouter(db *gorm.DB, jwtSecret string, authDisabled ...bool) *mux.Router 
 	apiLimiter := middleware2.NewRateLimiter(120.0/60.0, 20)
 
 	// ── Estado del sistema (siempre público) ──────────────────────────────────
+	// El servicio de proveedor se usa como fuente del teléfono de contacto
+	// real (tabla PROVEEDOR_SISTEMA) en los mensajes de control_acceso, en
+	// vez de un valor hardcodeado.
+	proveedorSvcParaLicencia := proveedorsistemaservice.NewService(proveedorsistemarepository.NewRepository(db))
 	router.HandleFunc("/api/v1/control-acceso/status",
 		func(w http.ResponseWriter, r *http.Request) {
-			licenciahandler.ServeStatus(w, r, db)
+			licenciahandler.ServeStatus(w, r, db, licenciaservice.WithProveedorProvider(proveedorSvcParaLicencia))
 		}).Methods(http.MethodGet)
 
 	// ── Rutas públicas de autenticación (con rate limit) ─────────────────────
@@ -91,7 +99,7 @@ func NewRouter(db *gorm.DB, jwtSecret string, authDisabled ...bool) *mux.Router 
 	if !skipAuth {
 		proveedorRouter.Use(middleware2.RequireRole("PROVEEDOR"))
 	}
-	licenciahandler.RegisterProtectedRoutes(proveedorRouter, db)
+	licenciahandler.RegisterProtectedRoutes(proveedorRouter, db, licenciaservice.WithProveedorProvider(proveedorSvcParaLicencia))
 
 	// ── Datos maestros: ADMIN + PROVEEDOR ─────────────────────────────────────
 	adminRouter := api.NewRoute().Subrouter()
@@ -137,6 +145,16 @@ func NewRouter(db *gorm.DB, jwtSecret string, authDisabled ...bool) *mux.Router 
 	return router
 }
 
+// maxLoggedBodyBytes acota cuántos bytes del body se IMPRIMEN en el log de
+// peticiones, evitando líneas de log arbitrariamente grandes.
+// maxBodyReadBytes acota cuántos bytes se leen en memoria del body (para
+// poder restaurarlo al handler siguiente), como defensa básica ante payloads
+// anormalmente grandes; 10 MiB es generoso para los JSON de esta API.
+const (
+	maxLoggedBodyBytes = 64 * 1024        // 64 KiB
+	maxBodyReadBytes   = 10 * 1024 * 1024 // 10 MiB
+)
+
 // Middleware de logging
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -151,13 +169,22 @@ func loggingMiddleware(next http.Handler) http.Handler {
 
 		log.Printf("%s %s %s %s", logPrefix(), r.Method, r.RequestURI, r.RemoteAddr)
 
-		// Loguear el body solo para POST, PUT, PATCH
+		// Loguear el body solo para POST, PUT, PATCH. La lectura en memoria
+		// se acota a maxBodyReadBytes (defensa ante payloads anormales) y lo
+		// impreso en el log se acota aparte a maxLoggedBodyBytes.
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-			bodyBytes, err := io.ReadAll(r.Body)
+			limited := io.LimitReader(r.Body, maxBodyReadBytes)
+			bodyBytes, err := io.ReadAll(limited)
 			if err == nil && len(bodyBytes) > 0 {
-				log.Printf("%s Body: %s", logPrefix(), strings.ReplaceAll(string(bodyBytes), "\n", " "))
-				// Restaurar el body para el siguiente handler
-				r.Body = io.NopCloser(strings.NewReader(string(bodyBytes)))
+				toLog := bodyBytes
+				truncated := ""
+				if len(toLog) > maxLoggedBodyBytes {
+					toLog = toLog[:maxLoggedBodyBytes]
+					truncated = " ...[truncado]"
+				}
+				log.Printf("%s Body: %s%s", logPrefix(), strings.ReplaceAll(string(toLog), "\n", " "), truncated)
+				// Restaurar el body (hasta maxBodyReadBytes) para el siguiente handler.
+				r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 			}
 		}
 

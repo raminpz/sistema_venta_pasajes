@@ -5,6 +5,7 @@ import (
 
 	"sistema_venta_pasajes/internal/asiento_tramo/domain"
 	"sistema_venta_pasajes/internal/asiento_tramo/input"
+	"sistema_venta_pasajes/internal/asiento_tramo/repository"
 	"sistema_venta_pasajes/internal/asiento_tramo/util"
 
 	"github.com/stretchr/testify/assert"
@@ -103,6 +104,12 @@ func (m *mockAsientoTramoRepo) DeleteByVenta(idVenta int64) error {
 		}
 	}
 	return nil
+}
+
+// WithTx es un no-op en el mock: no hay transacciones reales en memoria,
+// así que simplemente retorna el mismo repositorio.
+func (m *mockAsientoTramoRepo) WithTx(_ *gorm.DB) repository.AsientoTramoRepository {
+	return m
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -370,3 +377,18 @@ func TestAsientoTramo_MarkAsAvailable_AfterOccupied(t *testing.T) {
 	assert.Nil(t, out.IDVenta)
 }
 
+func TestAsientoTramo_WithTx_NilReturnsSelf(t *testing.T) {
+	svc := NewAsientoTramoService(newMockRepo())
+	txSvc := svc.WithTx(nil)
+	assert.Same(t, svc, txSvc)
+}
+
+func TestAsientoTramo_WithTx_UsesBoundRepo(t *testing.T) {
+	repo := newMockRepo()
+	svc := NewAsientoTramoService(repo)
+	// El mock ignora la tx real y retorna el mismo repo (no-op),
+	// por lo que WithTx debe seguir operando con normalidad.
+	txSvc := svc.WithTx(&gorm.DB{})
+	_, err := txSvc.Create(input.CreateAsientoTramoInput{IDAsiento: 1, IDTramo: 1, Estado: util.ESTADO_DISPONIBLE})
+	assert.NoError(t, err)
+}

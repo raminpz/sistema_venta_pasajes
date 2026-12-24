@@ -20,6 +20,10 @@ type AsientoTramoService interface {
 	MarkAsAvailable(idAsiento, idTramo int64) error
 	DeleteByVenta(idVenta int64) error
 	IsAsientoDisponible(idAsiento, idTramo int64) (bool, error)
+	// WithTx retorna una nueva instancia del servicio ligada a la conexión/
+	// transacción dada. Permite a otros módulos (ej. venta) incluir la
+	// ocupación/liberación de asientos dentro de su propia transacción atómica.
+	WithTx(tx *gorm.DB) AsientoTramoService
 }
 
 type asientoTramoService struct {
@@ -28,6 +32,13 @@ type asientoTramoService struct {
 
 func NewAsientoTramoService(repo repository.AsientoTramoRepository) AsientoTramoService {
 	return &asientoTramoService{repo: repo}
+}
+
+func (s *asientoTramoService) WithTx(tx *gorm.DB) AsientoTramoService {
+	if tx == nil {
+		return s
+	}
+	return &asientoTramoService{repo: s.repo.WithTx(tx)}
 }
 
 func toAsientoTramoOutput(at *domain.AsientoTramo) *input.AsientoTramoOutput {

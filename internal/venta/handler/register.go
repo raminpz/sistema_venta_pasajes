@@ -10,15 +10,21 @@ import (
 	"gorm.io/gorm"
 )
 
-// RegisterRoutes registra las rutas RESTful de venta en el router principal
+// RegisterRoutes registra las rutas RESTful de venta en el router principal.
+// Usa NewVentaServiceTx para que la creación/eliminación de una venta y la
+// ocupación/liberación del asiento asociado se ejecuten de forma atómica
+// dentro de una única transacción de base de datos.
 func RegisterRoutes(r *mux.Router, db *gorm.DB) {
 	repo := repository.NewVentaRepository(db)
 
-	// Inicializar servicio de asiento_tramo
 	atRepo := asientoTramoRepository.NewAsientoTramoRepository(db)
 	atSvc := asientoTramoService.NewAsientoTramoService(atRepo)
 
-	svc := service.NewVentaService(repo, atSvc)
+	asientoFactory := func(tx *gorm.DB) service.AsientoDisponibilidad {
+		return atSvc.WithTx(tx)
+	}
+
+	svc := service.NewVentaServiceTx(db, repo, atSvc, asientoFactory)
 	h := NewVentaHandler(svc)
 	r.HandleFunc("/venta", h.Create).Methods("POST")
 	r.HandleFunc("/venta", h.List).Methods("GET")

@@ -108,6 +108,19 @@ func TestNewAsientoTramoRepository_NotNil(t *testing.T) {
 	assert.NotNil(t, repo)
 }
 
+func TestAsientoTramoRepository_WithTx_NilReturnsSelf(t *testing.T) {
+	repo := NewAsientoTramoRepository(nil)
+	txRepo := repo.WithTx(nil)
+	assert.Same(t, repo, txRepo)
+}
+
+func TestAsientoTramoRepository_WithTx_BindsNewConnection(t *testing.T) {
+	repo := NewAsientoTramoRepository(nil)
+	tx := &gorm.DB{}
+	txRepo := repo.WithTx(tx)
+	assert.NotSame(t, repo, txRepo)
+}
+
 func TestAsientoTramoRepository_CreateAndGetByID(t *testing.T) {
 	db := newMockAsientoTramoDB()
 	at := &domain.AsientoTramo{IDAsiento: 10, IDTramo: 2, Estado: util.ESTADO_DISPONIBLE}

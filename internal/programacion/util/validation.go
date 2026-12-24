@@ -2,8 +2,6 @@ package util
 
 import (
 	"errors"
-	"net/http"
-	"sistema_venta_pasajes/pkg"
 	"time"
 )
 
@@ -28,8 +26,4 @@ func IsValidEstado(estado string) bool {
 	default:
 		return false
 	}
-}
-
-func ParsePaginationParams(r *http.Request) (int, int, error) {
-	return pkg.ParsePaginationParams(r, 1, 15)
 }
